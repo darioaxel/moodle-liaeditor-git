@@ -28,6 +28,31 @@
 
 ## Registro de sesiones
 
+### 2026-11-30 — Sesión 53: Portadas en todos los formatos y «HTTP 200» al publicar
+
+- **«HTTP 200» al publicar un H5P** de `ut05-sesiones` (material nuevo, aún
+  no en `main`): el aviso de `debugging()` «no se pudo leer main» se imprimía
+  delante del JSON de la publicación en segundo plano y la página no podía
+  leerlo, aunque la actividad sí se creaba (cmid 560). `publish.php` retiene
+  la salida de las peticiones ajax y la descarta antes del JSON o del fichero,
+  y ya no avisa cuando el material no está en `main`.
+- **Whoops**: desde el 27/11 (PHPUnit con las dependencias de desarrollo de
+  Composer) convertía cada `debugging()` en una página de error. En el
+  `config.php` del playground, `$CFG->debug_developer_use_pretty_exceptions =
+  false;` (copia previa en
+  `backups-20261125-1056/config.php.20261130-antes-whoops`).
+- **Portadas** (roadmap `docs/generacion_web/roadmap.md` §12): PDF de liaex
+  con portada antepuesta y pie con la fecha de publicación; ePub con imagen
+  de portada y metadatos (editorial: la institución); web con portada en
+  `index.html` y la fecha en el pie de cada página. Misma portada que el PDF
+  LaTeX, dibujada en SVG y convertida con `rsvg-convert`; `pypdf` nueva
+  dependencia del engine.
+- **Tests**: engine en verde (`test_cover.py` y casos nuevos en
+  `test_api_publish.py`), ruff y mypy limpios. PHPUnit ya funciona en el
+  Moodle de pruebas: `engine_client_test` pasa; fallan 5 tests anteriores a
+  esta sesión (`publisher_test` sin `setUser` en el generador de recursos y
+  «No guests here!», y `rate_limiter_test::test_una_publicacion_a_la_vez`).
+
 ### 2026-11-30 — Sesión 52: Moodle de pruebas sin el secreto del engine
 
 - **Síntoma**: «Materiales» vuelve a dar `deploy_state: rama edicion/…: El

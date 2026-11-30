@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import io
 import json
 import shutil
 import subprocess
+from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from pypdf import PdfReader, PdfWriter
 
 from materiales_liascript.app import create_app
 from materiales_liascript.edit import EditService
@@ -34,12 +37,22 @@ HTTP_BAD_REQUEST = 400
 class FakeExecutor(ArtifactExecutor):
     """Devuelve bytes prefijados y registra las llamadas."""
 
-    def __init__(self) -> None:
+    def __init__(self, pdf: bytes | None = None) -> None:
         self.calls: list[tuple[str, str]] = []
+        self.extra: list[list[str]] = []
+        self._pdf = pdf
 
-    def generate(self, checkout: Path, file: str, artifact_format: str) -> bytes:
+    def generate(
+        self, checkout: Path, file: str, artifact_format: str, extra_args: Sequence[str] = ()
+    ) -> bytes:
         self.calls.append((file, artifact_format))
+        self.extra.append(list(extra_args))
         assert (checkout / file).is_file()  # el checkout contiene el material
+        if artifact_format == "epub" and "--epub-cover" in extra_args:
+            portada = extra_args[list(extra_args).index("--epub-cover") + 1]
+            assert (checkout / Path(portada).name).read_bytes() == b"PNG-PORTADA"
+        if artifact_format == "pdf" and self._pdf is not None:
+            return self._pdf
         return f"FAKE-{artifact_format}-BYTES".encode()
 
 
@@ -227,10 +240,21 @@ class FakePandoc(PandocExporter):
         self.calls: list[tuple[str, str]] = []
         self.authors: list[str | None] = []
         self.modules: list[str | None] = []
+        self.covers: list[tuple[str, str]] = []
+        self.cover_error: PublishError | None = None
 
-    def web(self, checkout: Path, file: str, *, author: str | None = None) -> PandocResult:
+    def web(
+        self,
+        checkout: Path,
+        file: str,
+        *,
+        author: str | None = None,
+        module: str | None = None,
+        published: date | None = None,
+    ) -> PandocResult:
         self.calls.append(("web", file))
         self.authors.append(author)
+        self.modules.append(module)
         assert (checkout / file).is_file()
         return PandocResult(b"PK-WEB", ["macro · @Pyodide.eval no se puede expandir"])
 
@@ -247,6 +271,21 @@ class FakePandoc(PandocExporter):
         self.authors.append(author)
         self.modules.append(module)
         return PandocResult(b"%PDF-CONTENIDO", [])
+
+    def render_cover(self, checkout: Path, svg: str, fmt: str, width: int = 1600) -> bytes:
+        self.covers.append((fmt, svg))
+        if self.cover_error is not None:
+            raise self.cover_error
+        return _pdf_de(1) if fmt == "pdf" else b"PNG-PORTADA"
+
+
+def _pdf_de(paginas: int) -> bytes:
+    writer = PdfWriter()
+    for _ in range(paginas):
+        writer.add_blank_page(595, 842)
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
 
 
 def test_publish_web_con_avisos(
@@ -324,3 +363,97 @@ def test_publish_pdf_de_contenido_con_modulo_y_autor(
     assert client.post("/publish", json=body).status_code == HTTP_OK
     assert pandoc.authors == ["Ana Pérez"]
     assert pandoc.modules == ["Desarrollo web en entorno servidor"]
+
+
+# -- Portada y pie de lo generado con liaex (PDF y ePub) ------------------------
+
+MODULO = "Desarrollo web en entorno servidor"
+
+
+def _cliente(
+    git_repo: Path, provider: LocalGitProvider, executor: FakeExecutor, pandoc: FakePandoc
+) -> TestClient:
+    return TestClient(create_app(git_repo, provider=provider, executor=executor, pandoc=pandoc))
+
+
+def test_pdf_liaex_con_portada_y_pie(
+    git_repo: Path, provider: LocalGitProvider, material_sha: str
+) -> None:
+    executor, pandoc = FakeExecutor(pdf=_pdf_de(2)), FakePandoc()
+    body = {
+        "file": FILE,
+        "sha": material_sha,
+        "format": "pdf",
+        "author": "Ana Pérez",
+        "module": MODULO,
+    }
+    response = _cliente(git_repo, provider, executor, pandoc).post("/publish", json=body)
+    assert response.status_code == HTTP_OK
+    assert len(PdfReader(io.BytesIO(response.content)).pages) == 3  # noqa: PLR2004 - portada + 2
+    fmt, svg = pandoc.covers[0]
+    assert fmt == "pdf"
+    assert "DESARROLLO WEB EN" in svg and ">UT03<" in svg and "Ana Pérez" in svg
+    extra = executor.extra[0]
+    pie = extra[extra.index("--pdf-footerTemplate") + 1]
+    assert "UT03" in pie and "Publicado el " in pie and "pageNumber" in pie
+
+
+def test_epub_liaex_con_portada(
+    git_repo: Path, provider: LocalGitProvider, material_sha: str
+) -> None:
+    executor, pandoc = FakeExecutor(), FakePandoc()
+    body = {
+        "file": FILE,
+        "sha": material_sha,
+        "format": "epub",
+        "module": MODULO,
+        "publisher": "FPVirtual Aragón",
+    }
+    response = _cliente(git_repo, provider, executor, pandoc).post("/publish", json=body)
+    assert response.status_code == HTTP_OK
+    assert pandoc.covers[0][0] == "png"
+    extra = executor.extra[0]
+    assert extra[extra.index("--epub-cover") + 1] == "/work/.liamat-portada.png"
+    assert extra[extra.index("--epub-title") + 1] == f"{MODULO} — UT03"
+    assert extra[extra.index("--epub-language") + 1] == "es"
+    assert extra[extra.index("--epub-description") + 1].startswith("Publicado el ")
+    assert "--epub-author" not in extra  # sin autor en la petición ni en la cabecera
+    assert extra[extra.index("--epub-publisher") + 1] == "FPVirtual Aragón"
+
+
+def test_sin_portada_si_no_se_puede_dibujar(
+    git_repo: Path, provider: LocalGitProvider, material_sha: str
+) -> None:
+    contenido = _pdf_de(2)
+    executor, pandoc = FakeExecutor(pdf=contenido), FakePandoc()
+    pandoc.cover_error = PublishError(502, "rsvg-convert falló")
+    client = _cliente(git_repo, provider, executor, pandoc)
+    response = client.post("/publish", json={"file": FILE, "sha": material_sha, "format": "pdf"})
+    assert response.status_code == HTTP_OK
+    assert response.content == contenido  # el pie sí, la portada no
+    response = client.post("/publish", json={"file": FILE, "sha": material_sha, "format": "epub"})
+    assert response.status_code == HTTP_OK
+    assert "--epub-cover" not in executor.extra[-1]  # sin portada, con los metadatos
+    assert "--epub-title" in executor.extra[-1]
+
+
+def test_h5p_sin_portada(git_repo: Path, provider: LocalGitProvider, material_sha: str) -> None:
+    executor, pandoc = FakeExecutor(), FakePandoc()
+    body = {"file": FILE, "sha": material_sha, "format": "h5p", "module": MODULO}
+    assert (
+        _cliente(git_repo, provider, executor, pandoc).post("/publish", json=body).status_code
+        == HTTP_OK
+    )
+    assert pandoc.covers == [] and executor.extra == [[]]
+
+
+def test_web_recibe_el_modulo(
+    git_repo: Path, provider: LocalGitProvider, material_sha: str
+) -> None:
+    pandoc = FakePandoc()
+    body = {"file": FILE, "sha": material_sha, "format": "web", "module": MODULO}
+    assert (
+        _cliente(git_repo, provider, FakeExecutor(), pandoc).post("/publish", json=body).status_code
+        == HTTP_OK
+    )
+    assert pandoc.modules == [MODULO]

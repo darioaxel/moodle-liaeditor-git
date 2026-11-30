@@ -8,6 +8,7 @@
  * oscuro (html[data-theme]). Iconos de los avisos: vuepress-theme-hope (MIT). */
 
 :root {
+  --fpv-orange: #b86e00; /* naranja FP Virtual oscurecido: contraste AA sobre blanco */
   --accent: #3eaf7c;
   --accent-text: #2a7d57;
   --accent-fill: #2a7d57;
@@ -52,6 +53,7 @@
 }
 
 html[data-theme="dark"] {
+  --fpv-orange: #f3970d;
   --accent: #3eaf7c;
   --accent-text: #55c193;
   --accent-fill: #33966a;
@@ -283,8 +285,13 @@ html:not(.js) .quiz .opcion[data-correcta="true"]::before { content: "✓ "; col
 
 /* --- Portada (index.html) -------------------------------------------------------------- */
 
-.lia-portada { padding: 4rem 0 2rem; text-align: center; }
+/* Portada: misma identidad que la del PDF (logo y naranja de FP Virtual). */
+.lia-portada { padding: 3rem 0 2rem; text-align: center; }
+.lia-portada-logo { display: block; width: 8rem; height: auto; margin: 0 auto 1.5rem; }
+.lia-portada-modulo { margin: 0 0 .75rem; color: var(--heading); font-size: 1.05rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
 .lia-portada h1 { margin: 0 0 1rem; font-size: 2.6rem; line-height: 1.2; }
+.lia-portada-modulo + h1 { color: var(--fpv-orange); }
+.lia-portada-fecha { margin-top: .25rem; color: var(--text-mute); font-size: .95rem; }
 .lia-descripcion { max-width: 36rem; margin: 0 auto 1rem; color: var(--text-mute); font-size: 1.15rem; line-height: 1.6; }
 .lia-autor { color: var(--text-mute); }
 .lia-acciones-portada { margin-top: 2rem; }

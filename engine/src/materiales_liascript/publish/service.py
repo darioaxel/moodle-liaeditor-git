@@ -13,10 +13,24 @@ import re
 import shutil
 import subprocess
 from abc import ABC, abstractmethod
+from collections.abc import Sequence
+from datetime import date
 from pathlib import Path
+
+import structlog
 
 from materiales_liascript.edit.branches import EditError, validate_file_path
 from materiales_liascript.git.provider import GitProvider, GitProviderError
+from materiales_liascript.publish.cover import (
+    Cover,
+    cover_svg,
+    epub_args,
+    logo_png,
+    make_cover,
+    material_header,
+    pdf_footer_args,
+    prepend_pdf,
+)
 from materiales_liascript.publish.models import (
     ARTIFACT_EXTENSIONS,
     ARTIFACT_MEDIA_TYPES,
@@ -25,7 +39,7 @@ from materiales_liascript.publish.models import (
     PublishRequest,
     PublishResult,
 )
-from materiales_liascript.publish.pandoc_export import PandocExporter
+from materiales_liascript.publish.pandoc_export import PandocExporter, fecha_es
 from materiales_liascript.publish.theme import (
     THEME_FILENAME,
     add_stylesheet_link,
@@ -34,14 +48,23 @@ from materiales_liascript.publish.theme import (
 
 _DOCKER_TIMEOUT = 300  # segundos por formato (spec mod_liamd RF-05)
 _DOCKER_IMAGE = "liascript/exporter:latest"
+#: Portada del ePub en la copia del SHA (fuera de la carpeta del material).
+_EPUB_COVER = ".liamat-portada.png"
+
+_log = structlog.get_logger(__name__)
 
 
 class ArtifactExecutor(ABC):
     """Genera un artefacto desde el checkout de un ref."""
 
     @abstractmethod
-    def generate(self, checkout: Path, file: str, artifact_format: str) -> bytes:
-        """Devuelve los bytes del artefacto generado para ``file``."""
+    def generate(
+        self, checkout: Path, file: str, artifact_format: str, extra_args: Sequence[str] = ()
+    ) -> bytes:
+        """Devuelve los bytes del artefacto generado para ``file``.
+
+        ``extra_args``: opciones del formato para liaex (portada y pie).
+        """
 
 
 class LiaexDockerExecutor(ArtifactExecutor):
@@ -99,9 +122,11 @@ class LiaexDockerExecutor(ArtifactExecutor):
             return self._host_workdir + path[len(self._workdir) :]
         return path
 
-    def generate(self, checkout: Path, file: str, artifact_format: str) -> bytes:
+    def generate(
+        self, checkout: Path, file: str, artifact_format: str, extra_args: Sequence[str] = ()
+    ) -> bytes:
         if self._theme_css is None:
-            return self._run_liaex(checkout, file, artifact_format)
+            return self._run_liaex(checkout, file, artifact_format, extra_args)
         source = checkout / file
         original = source.read_bytes()
         stylesheet = source.parent / THEME_FILENAME
@@ -109,7 +134,7 @@ class LiaexDockerExecutor(ArtifactExecutor):
             themed = add_stylesheet_link(original.decode("utf-8"), THEME_FILENAME)
             source.write_bytes(themed.encode("utf-8"))
             stylesheet.write_text(self._theme_css, encoding="utf-8")
-            data = self._run_liaex(checkout, file, artifact_format)
+            data = self._run_liaex(checkout, file, artifact_format, extra_args)
         finally:
             # La copia es temporal, pero se deja como estaba (y sin la hoja).
             source.write_bytes(original)
@@ -118,7 +143,9 @@ class LiaexDockerExecutor(ArtifactExecutor):
             data = append_css_to_epub(data, self._theme_css)
         return data
 
-    def _run_liaex(self, checkout: Path, file: str, artifact_format: str) -> bytes:
+    def _run_liaex(
+        self, checkout: Path, file: str, artifact_format: str, extra_args: Sequence[str] = ()
+    ) -> bytes:
         # Nombre base SIN extensión: liaex añade la del formato. Si se le pasa
         # `artifact.pdf` genera `artifact.pdf.pdf` (igual con h5p; con epub
         # no), y el engine no encontraba el fichero (500 al publicar en PDF/H5P).
@@ -143,6 +170,7 @@ class LiaexDockerExecutor(ArtifactExecutor):
             artifact_format,
             "--output",
             f"/work/{output_base}",
+            *extra_args,
         ]
         result = subprocess.run(
             args, capture_output=True, text=True, check=False, timeout=self._timeout
@@ -244,7 +272,9 @@ class PublishService:
         avisos: list[str] = []
         with self._git.checkout_ref(request.sha) as checkout:
             if self._pandoc is not None and request.format == "web":
-                generado = self._pandoc.web(checkout, file, author=request.author)
+                generado = self._pandoc.web(
+                    checkout, file, author=request.author, module=request.module
+                )
                 content, avisos = generado.content, generado.avisos
             elif self._pandoc is not None and request.format == "pdfcontenido":
                 generado = self._pandoc.content_pdf(
@@ -254,8 +284,52 @@ class PublishService:
             else:
                 assert self._executor is not None  # comprobado arriba
                 isolate_material(checkout, file)
-                content = self._executor.generate(checkout, file, request.format)
+                content = self._liaex(checkout, file, request)
         slug = file.removesuffix(".md").replace("/", "-")
+        return self._result(request, content, avisos, slug)
+
+    def _liaex(self, checkout: Path, file: str, request: PublishRequest) -> bytes:
+        """Artefacto de liaex; el PDF y el ePub, con portada y fecha de publicación.
+
+        La portada necesita la imagen de Pandoc (``rsvg-convert``): sin ella,
+        o si falla, se genera sin portada (lo importante es el contenido).
+        """
+        assert self._executor is not None
+        cover = self._cover(checkout, file, request) if request.format in ("pdf", "epub") else None
+        if cover is None or self._pandoc is None:
+            return self._executor.generate(checkout, file, request.format)
+        svg = cover_svg(cover, logo_png(self._pandoc.theme_dir()))
+        if request.format == "pdf":
+            content = self._executor.generate(checkout, file, "pdf", pdf_footer_args(cover))
+            try:
+                return prepend_pdf(self._pandoc.render_cover(checkout, svg, "pdf"), content)
+            except PublishError as exc:
+                _log.warning("portada_no_generada", formato="pdf", motivo=exc.detail)
+            except Exception as exc:  # pypdf: la portada es accesoria
+                _log.warning("portada_no_generada", formato="pdf", motivo=str(exc)[:300])
+            return content
+        try:
+            (checkout / _EPUB_COVER).write_bytes(self._pandoc.render_cover(checkout, svg, "png"))
+        except PublishError as exc:
+            _log.warning("portada_no_generada", formato="epub", motivo=exc.detail)
+            return self._executor.generate(
+                checkout, file, "epub", epub_args(cover, None, request.publisher)
+            )
+        return self._executor.generate(
+            checkout, file, "epub", epub_args(cover, f"/work/{_EPUB_COVER}", request.publisher)
+        )
+
+    @staticmethod
+    def _cover(checkout: Path, file: str, request: PublishRequest) -> Cover:
+        text = (checkout / file).read_text(encoding="utf-8", errors="replace")
+        title, author = material_header(text)
+        unit = title or posixpath.basename(file).removesuffix(".md")
+        return make_cover(unit, request.module, request.author or author, fecha_es(date.today()))
+
+    @staticmethod
+    def _result(
+        request: PublishRequest, content: bytes, avisos: list[str], slug: str
+    ) -> PublishResult:
         return PublishResult(
             filename=f"{slug}@{request.sha[:8]}.{ARTIFACT_EXTENSIONS[request.format]}",
             media_type=ARTIFACT_MEDIA_TYPES[request.format],

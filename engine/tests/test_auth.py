@@ -38,7 +38,9 @@ def client(git_repo: Path) -> TestClient:
 
 def test_texto_canonico_estable() -> None:
     # Mismo formato que engine_client del plugin (tests/engine_client_test.php).
-    texto = canonical("post", "/edit/save", "1700000000", "0123456789abcdef0123456789abcdef", b'{"a":1}')
+    texto = canonical(
+        "post", "/edit/save", "1700000000", "0123456789abcdef0123456789abcdef", b'{"a":1}'
+    )
     assert texto == (
         b"POST\n/edit/save\n1700000000\n0123456789abcdef0123456789abcdef\n"
         b"015abd7f5cc57a2dd94b7590f04ad8084273905ee33ec5cebeae62276a97f862"

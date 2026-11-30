@@ -1,6 +1,6 @@
 # Roadmap — Generación web estática y PDF de contenido desde LiaScript
 
-**Versión**: 0.4 · **Fecha**: 2026-11-26 · **Estado**: Fase 4 desplegada desde `main` en el servidor de pruebas
+**Versión**: 0.5 · **Fecha**: 2026-11-30 · **Estado**: Fase 4 desplegada desde `main` en el servidor de pruebas
 desplegada y en pruebas en el Moodle de pruebas, rama `feature/generacion-web`
 (ver §8, §9 y §10)
 
@@ -400,3 +400,33 @@ y **PDF (contenido web)**. SCORM retirado.
   Publicar (prueba LIA-124, `docs/imagenes/roadmap.md` §7). Publicar desde
   el editor se retiró en 2.8.0. Las imágenes sin URL siguen omitiéndose con
   aviso; el editor aún las guarda (`![]()`).
+
+## 12. Portada y fecha de publicación en todos los formatos (2026-11-30)
+
+Hasta ahora solo el PDF (LaTeX) llevaba portada y fecha. Con una sola
+referencia de diseño (la portada de `fpvirtual.latex`: línea y punto
+naranjas, logo del Campus Digital FP, módulo en mayúsculas, unidad en
+naranja, autor y fecha), cada formato usa lo que mejor encaja con él:
+
+| Formato | Portada | Fecha de publicación |
+| --- | --- | --- |
+| PDF (LaTeX, Pandoc) | La de la plantilla (sin cambios) | Portada |
+| PDF (contenido web, liaex) | Página A4 vectorial antepuesta al PDF de liaex (`pypdf`) | Portada y **pie de cada página** (unidad · «Publicado el …» · página n / m, plantilla de pie de Chromium) |
+| ePub (liaex) | Imagen de portada del libro (`--epub-cover`, PNG 1600 px) | Portada y metadatos (`dc:description`, `dc:date`); un ePub no tiene páginas fijas ni pies |
+| Web (Pandoc) | Portada HTML en `index.html`: logo, módulo, unidad, descripción, autor y fecha; claro/oscuro y móvil | Portada y **pie de cada página** |
+| H5P | Sin portada (es una actividad, no un documento) | — |
+
+- **Cómo** (`engine/src/materiales_liascript/publish/cover.py`): la portada
+  se dibuja en SVG con las medidas de la plantilla y `rsvg-convert` (imagen
+  de Pandoc, con la Source Sans 3 de TeX Live) la convierte en PDF o PNG. Si
+  no se puede dibujar, se genera igualmente, sin portada (aviso
+  `portada_no_generada` en el registro).
+- **Datos**: el plugin envía el autor y el módulo también para web, PDF y
+  ePub (antes solo para el PDF LaTeX) y, para el ePub, la institución como
+  editorial (`publisher`; antes salía «anonymous» y «Copyright by
+  anonymous»). La unidad es el primer `# ` del material.
+- **Nueva dependencia del engine**: `pypdf` (unir la portada al PDF).
+- Probado en el playground con `ut04-pdo`: PDF de 4 páginas (portada + 3),
+  ePub con portada, título «Módulo — Unidad», autor, editorial e idioma
+  `es`; web revisada en claro, oscuro y móvil.
+

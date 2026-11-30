@@ -48,11 +48,14 @@ class publisher {
     /** Modos de visualización ofrecidos para la web: automático, incrustar, abrir, emergente, nueva ventana. */
     public const WEB_DISPLAYS = [0, 1, 5, 6, 3];
 
-    /** Formatos en los que el autor lo decide el plugin y no la cabecera del material. */
-    private const AUTHOR_TYPES = ['web', 'pdfcontenido'];
+    /**
+     * Formatos con portada (y fecha de publicación), en los que el autor lo
+     * decide el plugin y no la cabecera del material. H5P no tiene portada.
+     */
+    private const AUTHOR_TYPES = ['web', 'pdfcontenido', 'pdf', 'epub'];
 
     /** Formatos con portada: título del módulo (el curso) y la unidad como subtítulo. */
-    private const MODULE_TYPES = ['pdfcontenido'];
+    private const MODULE_TYPES = ['web', 'pdfcontenido', 'pdf', 'epub'];
 
     /** Avisos del lector LiaScript de la última generación (cabecera X-Liamat-Avisos). */
     private static array $lastavisos = [];
@@ -258,6 +261,10 @@ class publisher {
         }
         if ($module !== null && trim($module) !== '' && in_array($artifacttype, self::MODULE_TYPES, true)) {
             $body['module'] = \core_text::substr(trim($module), 0, 255);
+        }
+        if ($artifacttype === 'epub') {
+            // Editorial y derechos del ePub (sin ella, liaex pone «anonymous»).
+            $body['publisher'] = get_string('publish_author_default', 'local_liamateriales');
         }
         $result = engine_client::send(
             'POST',

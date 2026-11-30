@@ -69,6 +69,10 @@ $endif$
     </nav>
 $else$
     <header class="lia-portada">
+      <img class="lia-portada-logo" src="liamat-logo.png" alt="" width="128" height="128" />
+$if(liamat-modulo)$
+      <p class="lia-portada-modulo">$liamat-modulo$</p>
+$endif$
 $if(title)$
       <h1>$title$</h1>
 $endif$
@@ -78,6 +82,9 @@ $endif$
 $for(author)$
       <p class="lia-autor">$author$</p>
 $endfor$
+$if(date)$
+      <p class="lia-portada-fecha">Publicado el $date$</p>
+$endif$
 $if(next.url)$
       <p class="lia-acciones-portada"><a class="lia-boton lia-boton--principal" href="$next.url$">Empezar ›</a></p>
 $endif$
@@ -91,10 +98,16 @@ $endif$
 </div>
 
 <footer class="lia-pie">
+$if(liamat-modulo)$
+  <span>$liamat-modulo$</span>
+$endif$
   <span>$if(title)$$title$$else$$pagetitle$$endif$</span>
 $for(author)$
   <span>$author$</span>
 $endfor$
+$if(date)$
+  <span>Publicado el $date$</span>
+$endif$
 </footer>
 <script src="liamat.js"></script>
 </body>

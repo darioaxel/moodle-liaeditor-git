@@ -7,7 +7,11 @@ salida (``web.lua`` / ``contenido.lua``), la plantilla web y sus recursos
 (``assets/liamat.css`` y ``liamat.js``).
 
 - **Web**: ``chunkedhtml`` (una página por sección, ``index.html``), más los
-  recursos de la web y las imágenes del material; se devuelve como zip.
+  recursos de la web y las imágenes del material; se devuelve como zip. La
+  portada (``index.html``) lleva el logo, el módulo, la unidad, el autor y la
+  fecha de publicación; el pie de cada página, la fecha.
+- **Portadas de liaex** (``render_cover``): el SVG de ``cover.py`` a PDF o
+  PNG con ``rsvg-convert`` de la misma imagen.
 - **PDF de contenido**: plantilla FP Virtual (``fpvirtual.latex`` +
   ``content-boxes``), sin quizzes ni estructuras dinámicas. Por defecto, la
   copia incluida en ``pandoc/fpvirtual-theme/`` (de ``fpvirtual-markdown-a-pdf``);
@@ -32,6 +36,7 @@ from importlib import resources
 from pathlib import Path
 
 from materiales_liascript.images import png_copies_for_pdf
+from materiales_liascript.publish.cover import FONTS_CONF
 from materiales_liascript.publish.models import PublishError
 
 #: Imagen pública con Pandoc ≥ 3 (chunkedhtml), XeLaTeX y pandoc-latex-environment.
@@ -75,10 +80,21 @@ class PandocExporter:
 
     # -- API ------------------------------------------------------------------
 
-    def web(self, checkout: Path, file: str, *, author: str | None = None) -> PandocResult:
+    def web(
+        self,
+        checkout: Path,
+        file: str,
+        *,
+        author: str | None = None,
+        module: str | None = None,
+        published: date | None = None,
+    ) -> PandocResult:
         """Web estática del material como zip (``index.html`` en la raíz).
 
         Con ``author``, ese nombre sustituye al ``author:`` de la cabecera.
+        Portada con el logo de la plantilla, el módulo (``module``) sobre el
+        título de la unidad, el autor y la fecha de publicación
+        (``published``, hoy por defecto), que se repite en el pie.
         """
         work = self._prepare(checkout)
         site = work / "web"
@@ -96,6 +112,9 @@ class PandocExporter:
                     f"--lua-filter=/work/{_WORK}/ext/web.lua",
                     "--math-method=mathml",
                     *_author_args(author),
+                    "-M",
+                    f"date={fecha_es(published or date.today())}",
+                    *(["-M", f"liamat-modulo={module}"] if module else []),
                     "-o",
                     f"/work/{_WORK}/web",
                 ],
@@ -104,6 +123,7 @@ class PandocExporter:
                 raise PublishError(502, "Pandoc no generó index.html")
             for asset in (work / "ext" / "assets").iterdir():
                 shutil.copy2(asset, site / asset.name)
+            shutil.copy2(self.theme_dir() / "fpvirtual" / "logo-cdfp.png", site / "liamat-logo.png")
             _copy_resources(checkout, file, site)
             return PandocResult(_zip_dir(site), avisos)
         finally:
@@ -163,6 +183,58 @@ class PandocExporter:
             shutil.rmtree(work, ignore_errors=True)
             for copy in copies:
                 copy.unlink(missing_ok=True)
+
+    def theme_dir(self) -> Path:
+        """Plantilla FP Virtual: la configurada o la copia incluida."""
+        return self._theme_dir or _extension_dir() / "fpvirtual-theme"
+
+    def render_cover(self, checkout: Path, svg: str, fmt: str, width: int = 1600) -> bytes:
+        """Convierte la portada SVG a ``pdf`` (vectorial) o ``png`` (``width`` px).
+
+        Usa ``rsvg-convert`` de la imagen de Pandoc con la Source Sans 3 de
+        TeX Live (``FONTS_CONF``); trabaja en la copia temporal del SHA.
+        """
+        work = checkout / f"{_WORK}-portada"
+        shutil.rmtree(work, ignore_errors=True)
+        work.mkdir()
+        try:
+            (work / "portada.svg").write_text(svg, encoding="utf-8")
+            (work / "fonts.conf").write_text(FONTS_CONF, encoding="utf-8")
+            out = f"portada.{fmt}"
+            args = ["-f", fmt, "-o", out]
+            if fmt == "png":
+                args += ["-w", str(width), "-b", "white"]
+            command = [
+                self._docker,
+                "run",
+                "--rm",
+                "--network",
+                "none",
+                "-v",
+                f"{self._host_path(checkout)}:/work",
+                "-w",
+                f"/work/{work.name}",
+                "--env",
+                f"FONTCONFIG_FILE=/work/{work.name}/fonts.conf",
+            ]
+            if hasattr(os, "getuid"):
+                command += ["--user", f"{os.getuid()}:{os.getgid()}"]
+            command += ["--entrypoint", "rsvg-convert", self._image, *args, "portada.svg"]
+            try:
+                result = subprocess.run(
+                    command, capture_output=True, text=True, check=False, timeout=self._timeout
+                )
+            except subprocess.TimeoutExpired as exc:
+                raise PublishError(504, "La portada superó el tiempo máximo") from exc
+            except OSError as exc:  # sin binario docker
+                raise PublishError(503, f"No se pudo dibujar la portada: {exc}") from exc
+            if result.returncode != 0 or not (work / out).is_file():
+                raise PublishError(
+                    502, f"No se pudo dibujar la portada: {result.stderr.strip()[:300]}"
+                )
+            return (work / out).read_bytes()
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
 
     # -- Internos -------------------------------------------------------------
 

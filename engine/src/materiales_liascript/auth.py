@@ -7,7 +7,7 @@ HMAC-SHA256 sobre el texto canónico::
     MÉTODO \\n RUTA[?QUERY] \\n MARCA_DE_TIEMPO \\n NONCE \\n SHA256(CUERPO) en hexadecimal
 
 y lo envía en las cabeceras ``X-Liamat-Timestamp`` (segundos Unix),
-``X-Liamat-Nonce`` (16–64 caracteres hexadecimales aleatorios) y
+``X-Liamat-Nonce`` (16 a 64 caracteres hexadecimales aleatorios) y
 ``X-Liamat-Signature`` (hexadecimal). El nonce distingue dos peticiones
 legítimas idénticas en el mismo segundo (p. ej. el estado de un material
 publicado en dos formatos), que sin él tendrían la misma firma y la segunda se
@@ -59,7 +59,7 @@ def canonical(method: str, target: str, timestamp: str, nonce: str, body: bytes)
     return f"{method.upper()}\n{target}\n{timestamp}\n{nonce}\n{digest}".encode()
 
 
-def sign(
+def sign(  # noqa: PLR0913, PLR0917 - los campos del texto canónico
     secret: str, method: str, target: str, timestamp: str, nonce: str, body: bytes = b""
 ) -> str:
     """Firma HMAC-SHA256 en hexadecimal."""
@@ -128,7 +128,7 @@ class SignatureMiddleware:
 
         await self._app(scope, replay, send)
 
-    def _check(self, scope: Scope, body: bytes) -> str | None:
+    def _check(self, scope: Scope, body: bytes) -> str | None:  # noqa: PLR0911 - un motivo por caso
         headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope["headers"]}
         timestamp = headers.get(TIMESTAMP_HEADER, "")
         signature = headers.get(SIGNATURE_HEADER, "")

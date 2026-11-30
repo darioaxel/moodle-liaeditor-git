@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 
 from materiales_liascript.git import LocalGitProvider
@@ -59,7 +60,9 @@ class _SeesFiles(ArtifactExecutor):
     def __init__(self) -> None:
         self.seen: list[str] = []
 
-    def generate(self, checkout: Path, file: str, artifact_format: str) -> bytes:
+    def generate(
+        self, checkout: Path, file: str, artifact_format: str, extra_args: Sequence[str] = ()
+    ) -> bytes:
         self.seen = sorted(
             p.relative_to(checkout).as_posix()
             for p in checkout.rglob("*.md")
