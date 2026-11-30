@@ -28,6 +28,27 @@
 
 ## Registro de sesiones
 
+### 2026-11-30 — Sesión 52: Moodle de pruebas sin el secreto del engine
+
+- **Síntoma**: «Materiales» vuelve a dar `deploy_state: rama edicion/…: El
+  engine devolvió un error: petición no autorizada` (como aviso de Whoops).
+  Esta vez el engine registra «sin firma», no «firma repetida».
+- **Causa**: el `config.php` del contenedor de Moodle se reescribió el 27/11
+  a las 11:10 (se añadieron `phpunit_prefix` y `phpunit_dataroot`) partiendo
+  de una copia anterior a la Fase S y perdió
+  `$CFG->local_liamateriales_service_secret`. Sin secreto (tampoco en el
+  ajuste del plugin ni en la variable de entorno), `engine_client` no firma y
+  el engine rechaza todo.
+- **Arreglo**: vuelta a añadir la línea del secreto (el mismo valor que
+  `SHARED_SECRET` del `.env` del engine), conservando las de PHPUnit. Copia
+  previa en `backups-20261125-1056/config.php.20261130-antes-secreto`.
+  Comprobado: PDF y web de `ut04-pdo` en «Actualizado», ningún rechazo.
+- **Cuidado**: `config.php` no es un bind mount; si se regenera (PHPUnit,
+  `entrypoint.sh`, cuya plantilla lee `LIAMATERIALES_SERVICE_SECRET`, vacía
+  en el contenedor), hay que conservar la línea del secreto.
+- Subido a `main` con la clave SSH del servidor (`github-fpvirtual`): el
+  token de `gh` del servidor solo lee.
+
 ### 2026-11-27 — Sesión 51: Playground en 2.11.0 y nonce en la firma del engine
 
 - **Despliegue**: plugin 2026112606 / 2.11.0 (sin cambios de BD; ajuste
