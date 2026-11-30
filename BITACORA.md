@@ -48,6 +48,13 @@
   `engine_client_test.php` con los vectores nuevos (no ejecutado: sin
   PHPUnit en el servidor; vector comprobado desde la CLI de Moodle). En el
   curso 2, PDF y web de `ut04-pdo` dan «Actualizado» sin rechazos.
+- **Integración**: sin permiso de escritura desde el servidor (el token de
+  `gh` solo lee), rama `fix/nonce-firma-engine` subida con un token
+  temporal (borrado tras usarlo) y PR #1, aceptado el 27/11 (`f697f51`). El
+  clon del servidor está en `origin/main` y la rama local borrada. El merge
+  no cambia ficheros respecto a lo desplegado: sin reconstruir.
+- **Pendiente**: probar en el playground el flujo LIA-130 completo (roadmap
+  `docs/incorporar-main/roadmap.md` §6–§7).
 
 ### 2026-11-26 — Sesión 50: Incorporar la versión oficial a las ramas de edición (LIA-130)
 

@@ -87,4 +87,24 @@ subir), el script se para y explica cómo seguir.
 | Plugin 2.11.0: `sync.php`, `sync_endpoint` | Hecho (lint; sin PHPUnit) |
 | Editor: aviso, `MergeDialog.vue` con `@codemirror/merge` | Hecho (7 tests, e2e) |
 | Script de coordinación con Meld | Hecho (probado con un repositorio de juguete) |
-| Prueba en el Moodle de pruebas | Pendiente |
+| Despliegue en el playground | Hecho (27/11: plugin 2026112606 / 2.11.0, engine y editor `7635c86` desde `main`) |
+| Firma con nonce (`X-Liamat-Nonce`), ver §7 | Hecho (PR #1, `f697f51`; desplegado) |
+| Prueba del flujo completo en el Moodle de pruebas (aviso, incorporar sin conflictos, con conflictos y `conflict_other`) | Pendiente |
+
+## 7. Incidencia al desplegar: «petición no autorizada» en «Materiales»
+
+Con 2.11.0 en el playground, «Materiales» mostraba `deploy_state: rama
+edicion/…: El engine devolvió un error: petición no autorizada`. No era de
+LIA-130: un material publicado en PDF y en web desde la misma rama y SHA
+genera dos `GET /edit/state` idénticos en el mismo segundo; la firma
+(método, ruta, segundo, cuerpo) salía igual y el engine rechazaba la segunda
+como réplica («firma repetida» en su registro). Ocurriría también con dos
+profesores pidiendo lo mismo a la vez.
+
+Arreglo (PR #1): el plugin envía `X-Liamat-Nonce` (16 bytes aleatorios en
+hexadecimal) y lo incluye en el texto canónico
+`MÉTODO\nRUTA?QUERY\nMARCA\nNONCE\nSHA256(cuerpo)`; el engine lo exige
+(16–64 hex) y sigue rechazando réplicas. Plugin y engine deben desplegarse a
+la vez. Comprobado en el curso 2 (PDF y web de `ut04-pdo` en «Actualizado»,
+ningún rechazo).
+
