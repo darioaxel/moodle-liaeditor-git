@@ -14,9 +14,9 @@ use local_liamateriales\event\material_saved;
  * Tests de los eventos de materiales.
  *
  * @package    local_liamateriales
- * @covers     \local_liamateriales\event\material_event
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_liamateriales\event\material_event::class)]
 final class events_test extends \advanced_testcase {
 
     public function test_los_cuatro_eventos_con_su_contexto_y_datos(): void {

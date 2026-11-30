@@ -14,9 +14,9 @@ use local_liamateriales\local\publisher;
  * Tests de publisher: formatos admitidos y extensiones de fichero.
  *
  * @package    local_liamateriales
- * @covers     \local_liamateriales\local\publisher
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_liamateriales\local\publisher::class)]
 final class publisher_test extends \advanced_testcase {
 
     public function test_formatos_sin_scorm(): void {
@@ -60,6 +60,8 @@ final class publisher_test extends \advanced_testcase {
     public function test_web_se_descomprime_con_index_principal(): void {
         $this->resetAfterTest();
         $user = $this->getDataGenerator()->create_user();
+        // Como en publish.php: el área de borrador es la del usuario conectado.
+        $this->setUser($user);
         $zippath = make_request_directory() . '/w.zip';
         $zip = new \ZipArchive();
         $zip->open($zippath, \ZipArchive::CREATE);
@@ -73,8 +75,10 @@ final class publisher_test extends \advanced_testcase {
         );
         $byname = [];
         foreach ($files as $file) {
-            $byname[$file->get_filepath() . $file->get_filename()] = $file->get_sortorder();
+            // sortorder llega de la base de datos como texto.
+            $byname[$file->get_filepath() . $file->get_filename()] = (int) $file->get_sortorder();
         }
+        ksort($byname);
         $this->assertSame(['/1.1-tema.html' => 0, '/img/a.png' => 0, '/index.html' => 1], $byname);
     }
 
@@ -125,6 +129,8 @@ final class publisher_test extends \advanced_testcase {
         $this->resetAfterTest();
         // Sin papelera: el borrado no hace copia de seguridad del módulo.
         set_config('coursebinenable', 0, 'tool_recyclebin');
+        // Los generadores de módulos necesitan un usuario conectado.
+        $this->setAdminUser();
         $course = $this->getDataGenerator()->create_course();
         $pdf = $this->getDataGenerator()->create_module('resource', ['course' => $course->id]);
         $this->desplegar((int) $course->id, 'tema1.md', 'pdf', (int) $pdf->cmid, 100);
@@ -133,7 +139,7 @@ final class publisher_test extends \advanced_testcase {
         $this->assertSame((int) $pdf->cmid, publisher::reusable_cmid((int) $course->id, 'tema1.md', 'pdf'));
         $this->assertNotNull(publisher::latest_deploy((int) $course->id, 'tema1.md'));
 
-        course_delete_module((int) $pdf->cmid);
+        \core_courseformat\formatactions::cm((int) $course->id)->delete((int) $pdf->cmid);
 
         $this->assertSame([], publisher::live_deploys((int) $course->id));
         $this->assertSame(0, publisher::reusable_cmid((int) $course->id, 'tema1.md', 'pdf'));
@@ -147,6 +153,8 @@ final class publisher_test extends \advanced_testcase {
         $this->resetAfterTest();
         // Sin papelera: el borrado no hace copia de seguridad del módulo.
         set_config('coursebinenable', 0, 'tool_recyclebin');
+        // Los generadores de módulos necesitan un usuario conectado.
+        $this->setAdminUser();
         $course = $this->getDataGenerator()->create_course();
         $pdf = $this->getDataGenerator()->create_module('resource', ['course' => $course->id]);
         $this->desplegar((int) $course->id, 'tema1.md', 'pdf', (int) $pdf->cmid, 100);
@@ -160,6 +168,8 @@ final class publisher_test extends \advanced_testcase {
         $this->resetAfterTest();
         // Sin papelera: el borrado no hace copia de seguridad del módulo.
         set_config('coursebinenable', 0, 'tool_recyclebin');
+        // Los generadores de módulos necesitan un usuario conectado.
+        $this->setAdminUser();
         $course = $this->getDataGenerator()->create_course();
         $pdf = $this->getDataGenerator()->create_module('resource', ['course' => $course->id]);
         $epub = $this->getDataGenerator()->create_module('resource', ['course' => $course->id]);
@@ -172,7 +182,7 @@ final class publisher_test extends \advanced_testcase {
         $this->assertSame(200, (int) $live[1]->deployed_at);
 
         // Borrar el ePub deja publicado el PDF.
-        course_delete_module((int) $epub->cmid);
+        \core_courseformat\formatactions::cm((int) $course->id)->delete((int) $epub->cmid);
         $this->assertSame('pdf', publisher::latest_deploy((int) $course->id, 'tema1.md')->artifact_type);
     }
 
@@ -180,6 +190,8 @@ final class publisher_test extends \advanced_testcase {
         $this->resetAfterTest();
         // Sin papelera: el borrado no hace copia de seguridad del módulo.
         set_config('coursebinenable', 0, 'tool_recyclebin');
+        // Los generadores de módulos necesitan un usuario conectado.
+        $this->setAdminUser();
         $course = $this->getDataGenerator()->create_course();
         $page = $this->getDataGenerator()->create_module('page', ['course' => $course->id]);
         $this->desplegar((int) $course->id, 'tema1.md', 'pdf', (int) $page->cmid, 100);

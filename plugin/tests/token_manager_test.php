@@ -11,9 +11,9 @@ use local_liamateriales\local\token_manager;
  * Tests de token_manager.
  *
  * @package    local_liamateriales
- * @covers     \local_liamateriales\local\token_manager
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_liamateriales\local\token_manager::class)]
 final class token_manager_test extends \advanced_testcase {
 
     private const FILE = 'materiales/ut03-mvc/02-mvc.md';

@@ -52,6 +52,18 @@
   Moodle de pruebas: `engine_client_test` pasa; fallan 5 tests anteriores a
   esta sesión (`publisher_test` sin `setUser` en el generador de recursos y
   «No guests here!», y `rate_limiter_test::test_una_publicacion_a_la_vez`).
+- **PHPUnit del plugin, arreglado**: 58 tests, `OK` sin avisos ni
+  deprecaciones. Los fallos eran de los tests, no del código:
+  - `publisher_test`: sin usuario conectado (el generador de `mod_resource`
+    lo exige y el área de borrador es la del usuario): `setAdminUser()` /
+    `setUser()`; `sortorder` llega como texto y en otro orden.
+  - `rate_limiter_test::test_una_publicacion_a_la_vez`: los bloqueos de
+    MariaDB (`GET_LOCK`) y PostgreSQL son reentrantes en la misma conexión y
+    el test comparte proceso con la publicación; usa `file_lock_factory`
+    (flock, no reentrante). En producción cada clic es otra conexión.
+  - `course_delete_module` (obsoleta desde 5.2) →
+    `formatactions::cm()->delete()`; `@covers`/`@dataProvider` → atributos
+    de PHPUnit (los comentarios dejan de valer en PHPUnit 12).
 
 ### 2026-11-30 — Sesión 52: Moodle de pruebas sin el secreto del engine
 

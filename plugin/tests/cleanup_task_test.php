@@ -11,9 +11,9 @@ use local_liamateriales\task\cleanup;
  * Tests de la tarea de limpieza.
  *
  * @package    local_liamateriales
- * @covers     \local_liamateriales\task\cleanup
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_liamateriales\task\cleanup::class)]
 final class cleanup_task_test extends \advanced_testcase {
 
     private function token(string $hash, int $expires, int $revoked, int $created): void {

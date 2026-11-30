@@ -11,9 +11,9 @@ use local_liamateriales\local\engine_client;
  * Tests de engine_client: mismos vectores que tests/test_auth.py del engine.
  *
  * @package    local_liamateriales
- * @covers     \local_liamateriales\local\engine_client
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_liamateriales\local\engine_client::class)]
 final class engine_client_test extends \advanced_testcase {
 
     public function test_texto_canonico_igual_que_el_engine(): void {

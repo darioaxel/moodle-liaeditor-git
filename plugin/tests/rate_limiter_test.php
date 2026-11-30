@@ -12,9 +12,9 @@ use local_liamateriales\local\rate_limiter;
  * Tests de rate_limiter y del bloqueo de publicación.
  *
  * @package    local_liamateriales
- * @covers     \local_liamateriales\local\rate_limiter
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_liamateriales\local\rate_limiter::class)]
 final class rate_limiter_test extends \advanced_testcase {
 
     private int $now = 1700000000;
@@ -85,6 +85,14 @@ final class rate_limiter_test extends \advanced_testcase {
     }
 
     public function test_una_publicacion_a_la_vez(): void {
+        global $CFG;
+        $this->resetAfterTest();
+        // Los bloqueos de MySQL/MariaDB (GET_LOCK) y PostgreSQL (advisory
+        // locks) son reentrantes en la misma conexión: aquí test y
+        // publicación comparten proceso y la segunda petición obtendría el
+        // bloqueo. En producción cada clic es otra petición (otra conexión).
+        // Los bloqueos de fichero (flock) no son reentrantes.
+        $CFG->lock_factory = '\\core\\lock\\file_lock_factory';
         $user = $this->getDataGenerator()->create_user();
         $file = 'materiales/ut03-mvc/02-mvc.md';
         $lock = \core\lock\lock_config::get_lock_factory('local_liamateriales')

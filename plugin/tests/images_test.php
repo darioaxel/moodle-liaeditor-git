@@ -12,9 +12,9 @@ require_once($CFG->dirroot . '/local/liamateriales/lib.php');
  * Tests de local_liamateriales_validate_images.
  *
  * @package    local_liamateriales
- * @covers     ::local_liamateriales_validate_images
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+#[\PHPUnit\Framework\Attributes\CoversFunction('local_liamateriales_validate_images')]
 final class images_test extends \advanced_testcase {
 
     /** PNG de 1×1. */
@@ -39,9 +39,7 @@ final class images_test extends \advanced_testcase {
         ], $result);
     }
 
-    /**
-     * @dataProvider invalidas
-     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('invalidas')]
     public function test_rechaza(string $path, string $b64): void {
         $this->expectException(\moodle_exception::class);
         local_liamateriales_validate_images([self::img($path, $b64)]);

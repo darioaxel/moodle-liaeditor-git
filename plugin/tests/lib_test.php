@@ -13,11 +13,11 @@ require_once($CFG->dirroot . '/local/liamateriales/lib.php');
  * Tests de lib.php: committed_at en el bloque liascript-lms y en save.php.
  *
  * @package    local_liamateriales
- * @covers     ::local_liamateriales_commit_date
- * @covers     ::local_liamateriales_lms_config
- * @covers     ::local_liamateriales_save_ok_body
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+#[\PHPUnit\Framework\Attributes\CoversFunction('local_liamateriales_commit_date')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('local_liamateriales_lms_config')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('local_liamateriales_save_ok_body')]
 final class lib_test extends \advanced_testcase {
 
     /** Campos del bloque tal como los arma content.php. */
