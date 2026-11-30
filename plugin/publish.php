@@ -35,10 +35,33 @@ use local_liamateriales\local\publisher;
  * @param array $body cuerpo
  */
 function local_liamateriales_publish_json(int $status, array $body): void {
+    local_liamateriales_publish_discard_output();
     http_response_code($status);
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode($body);
     die;
+}
+
+/**
+ * Descarta lo que se haya impreso antes de responder en segundo plano.
+ *
+ * Con la depuración visible, un aviso (``debugging()``, un notice de PHP)
+ * se imprimía delante del JSON o del fichero; el navegador no podía leer la
+ * respuesta y la página mostraba «HTTP 200» aunque se hubiera publicado.
+ */
+function local_liamateriales_publish_discard_output(): void {
+    global $liamatoblevel;
+    while ($liamatoblevel !== null && ob_get_level() > $liamatoblevel) {
+        ob_end_clean();
+    }
+}
+
+// Peticiones en segundo plano (js/publish_progress.js): la salida se retiene
+// para descartarla antes del JSON o del fichero.
+$liamatoblevel = null;
+if (optional_param('ajax', 0, PARAM_BOOL)) {
+    $liamatoblevel = ob_get_level();
+    ob_start();
 }
 
 $courseid = required_param('id', PARAM_INT);
@@ -72,8 +95,12 @@ foreach ($branches as $key => $branchname) {
     try {
         $head = local_liamateriales_service_get('/edit/content', ['file' => $file, 'branch' => $branchname]);
     } catch (\moodle_exception $e) {
-        // Rama borrada, fichero ausente o engine caído: esa versión no se ofrece.
-        debugging("publish.php: no se pudo leer {$branchname}: " . $e->getMessage(), DEBUG_DEVELOPER);
+        // Rama borrada, fichero ausente o engine caído: esa versión no se
+        // ofrece. Que un material nuevo aún no esté en main es lo normal: sin
+        // aviso (con Whoops, el aviso cortaba la página).
+        if ($key !== 'main') {
+            debugging("publish.php: no se pudo leer {$branchname}: " . $e->getMessage(), DEBUG_DEVELOPER);
+        }
         continue;
     }
     if (empty($head->sha) || strlen($head->sha) !== 40) {
@@ -129,6 +156,7 @@ if (data_submitted() && confirm_sesskey()) {
                 // Para que el JS los muestre tras la descarga (ASCII: json_encode escapa).
                 header('X-Liamat-Avisos: ' . json_encode(array_slice($avisos, 0, 50)));
             }
+            local_liamateriales_publish_discard_output();
             send_file(
                 $bytes,
                 basename($file, '.md') . '@' . substr($sha, 0, 8) . '.' . publisher::extension($artifacttype),
